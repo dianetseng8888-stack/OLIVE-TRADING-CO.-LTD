@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <script>
-    const APP_VERSION = "2";
+    const APP_VERSION = "3";
     const hosted = ['http:', 'https:'].includes(location.protocol);
 
     async function fetchConfig() {
@@ -40,6 +40,8 @@
               currentConfig.missing === initialConfig.missing) return;
 
           updating = true;
+          const dialog = document.querySelector('dialog[open]');
+          if (dialog) dialog.close();
           const message = document.createElement('div');
           message.setAttribute('role', 'alert');
           message.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;z-index:9999;padding:14px;background:#122941;color:white;text-align:center;border-radius:10px';
@@ -60,10 +62,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#102744">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>產品安全文件到期追蹤</title>
+  <title>拓昶營運與產品安全看板</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon.svg">
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -88,7 +91,6 @@
     header { background: #102744; color: #fff; padding: 2.25rem 0 1.5rem; }
     .wrap { width: min(100% - 2rem, 66rem); margin-inline: auto; }
     h1 { font-size: clamp(1.55rem, 4vw, 2.6rem); letter-spacing: -.025em; }
-    .subtitle { margin-top: .35rem; color: #d3e6ed; }
     nav { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1.5rem; }
     nav a { color: #d3e6ed; font-weight: 650; padding: .6rem 1rem; border-radius: .55rem; text-decoration: none; }
     nav a[aria-current="page"] { background: #fff; color: #102744; }
@@ -136,16 +138,70 @@
       .card, .fields { grid-template-columns: 1fr; }
       .card .date { text-align: left; }
     }
+    .card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .metric-card h3 { font-size: clamp(1.06rem, 4.7vw, 1.25rem); line-height: 1.35; }
+    .lamp { flex: none; border-radius: 20px; padding: 4px 9px; font-size: .875rem; font-weight: 750; }
+    .lamp::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: 5px; border-radius: 50%; background: currentColor; vertical-align: 1px; }
+    .lamp.green { background: #ddf5e8; color: var(--green); }
+    .lamp.amber { background: #fff0cd; color: var(--amber); }
+    .lamp.red { background: #ffe6e6; color: var(--red); }
+    .reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 7px; margin-top: 7px; }
+    .value { font-size: clamp(1.9rem, 8.4vw, 3.15rem); font-weight: 780; letter-spacing: -.035em; line-height: 1.15; }
+    .unit, .reporter, .yesterday, .chart-dates { color: var(--muted); }
+    .reporter { margin-top: 6px; font-size: .875rem; overflow-wrap: anywhere; }
+    .thresholds { display: flex; flex-wrap: wrap; gap: 4px 17px; margin-top: 12px; font-size: .875rem; }
+    .yesterday { margin-top: 5px; font-size: .875rem; }
+    .trend { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 10px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 13px; font-size: .78rem; font-weight: 650; }
+    .legend span::before { content: ""; display: inline-block; width: 13px; margin-right: 4px; border-top: 2px solid; vertical-align: 3px; }
+    .legend .actual { color: var(--blue); }
+    .legend .goal { color: var(--green); }
+    .legend .limit { color: var(--red); }
+    .legend .goal::before, .legend .limit::before { border-top-style: dashed; }
+    .trend canvas { width: 100%; height: 82px; display: block; margin-top: 5px; }
+    .chart-dates { display: flex; justify-content: space-between; font-size: .75rem; }
+    .form-note { color: var(--muted); font-size: .875rem; line-height: 1.5; }
+    .form-feedback { color: var(--green); font-weight: 650; }
+    .form-feedback[data-error="true"] { color: var(--red); }
+    .form-feedback:empty { display: none; }
+    dialog {
+      width: min(100% - 28px, 430px);
+      max-height: calc(100dvh - 28px);
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      color: var(--ink);
+      box-shadow: 0 12px 48px #10274445;
+    }
+    dialog::backdrop { background: #102744a6; }
+    .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 13px; }
+    .close { width: 44px; height: 44px; border: 0; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 1.3rem; }
+    .qr-image { display: grid; place-items: center; min-height: 0; }
+    .qr-image img { width: 100%; max-width: 255px; height: auto; image-rendering: pixelated; }
+    .qr-url { display: block; margin: 8px 0; overflow-wrap: anywhere; font-size: .85rem; }
+    .qr-hint { color: var(--muted); line-height: 1.5; }
+
+    :root { --ink: #102744; --blue: #195e93; --green: #146257; --red: #9b282d; --paper: #eff4f5; }
+    .operations-meta { margin-bottom: .75rem; color: var(--muted); font-size: .875rem; }
+    .operations-nav { display: flex; gap: .5rem; flex-wrap: wrap; }
+    .operations-nav a { text-decoration: none; }
+    .operations-nav a[aria-current="page"], .qr-tabs button[aria-pressed="true"] { background: var(--teal); color: white; }
+    .metrics-summary { margin-block: 1rem .75rem; }
+    .metric-card { min-width: 0; background: white; border: 1px solid var(--border); border-radius: .75rem; padding: 1rem; }
+    .lamp.amber { color: #854b00; }
+    #report-form { display: grid; gap: .5rem; max-width: 28rem; }
+    .qr-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .75rem; }
+    .notice { margin-block: .6rem; color: #9b282d; }
   </style>
 </head>
 <body>
   <header>
     <div class="wrap">
-      <h1>產品安全文件到期追蹤</h1>
-      <p class="subtitle">SGS、REACH、MSDS 到期前 14 天提醒</p>
+      <h1>拓昶營運與產品安全看板</h1>
       <nav aria-label="頁面">
-        <a id="overview-link" href="?view=overview" aria-current="page">到期總覽</a>
-        <a id="manage-link" href="?view=manage">文件管理</a>
+        <a id="operations-link" data-page="board" href="?view=board" aria-current="page">經營看板</a>
+        <a data-page="overview" href="?view=overview">到期總覽</a>
+        <a data-page="manage" href="?view=manage">文件管理</a>
       </nav>
     </div>
   </header>
@@ -154,16 +210,51 @@
       <span id="storage-mode" role="status">正在確認儲存位置</span>
       <span id="version"></span>
     </div>
-    <p id="load-feedback" class="feedback" role="status"></p>
+    <p id="configuration-feedback" class="notice" role="status" hidden>無法讀取雲端設定，請重新載入頁面。</p>
+    <section id="operations" aria-label="經營看板">
+      <div class="section-head">
+        <div class="operations-nav" role="group" aria-label="經營功能">
+          <a data-page="board" class="button" href="?view=board">經營指標</a>
+          <a data-page="input" class="button" href="?view=input">回報數字</a>
+        </div>
+        <button id="qr-open" class="button" type="button">分享 QR Code</button>
+      </div>
+      <p class="operations-meta">經營資料更新 <time id="updated">—</time></p>
+      <p id="read-error" class="notice" role="status" hidden></p>
+      <section id="board-view" aria-labelledby="summary">
+        <h2 id="summary" class="metrics-summary" aria-live="polite">今天紅燈數載入中</h2>
+        <div id="cards" class="cards"></div>
+      </section>
+      <section id="input-view" aria-labelledby="input-title" hidden>
+        <h2 id="input-title" class="metrics-summary">回報數字</h2>
+        <div class="panel">
+          <form id="report-form">
+            <label for="metric">選擇指標</label>
+            <select id="metric" name="metric" required></select>
+            <label id="value-label" for="value">今天的數值</label>
+            <input id="value" name="value" type="number" min="0" step="any" inputmode="decimal" required>
+            <label for="reporter">回報人代號</label>
+            <input id="reporter" name="reporter" type="text" placeholder="例：101" maxlength="80" required>
+            <button id="submit" class="button primary" type="submit">送出回報</button>
+            <p id="form-note" class="form-note"></p>
+            <p id="form-feedback" class="form-feedback" role="status"></p>
+          </form>
+        </div>
+      </section>
+    </section>
+
+    <p id="load-feedback" class="feedback" role="status" hidden></p>
     <button id="retry" class="button" type="button" hidden>重新讀取</button>
 
-    <section id="overview" aria-labelledby="overview-heading">
+    <section id="overview" aria-labelledby="overview-heading" hidden>
+      <div class="section-head"><h2 id="overview-heading">產品安全文件到期總覽</h2></div>
+      <p class="operations-meta">SGS、REACH、MSDS 到期前 14 天提醒</p>
       <div class="summary">
         <div class="stat overdue"><strong id="overdue-count">—</strong><span>已逾期</span></div>
         <div class="stat due"><strong id="due-count">—</strong><span>14 天內到期</span></div>
         <div class="stat current"><strong id="current-count">—</strong><span>有效（超過 14 天）</span></div>
       </div>
-      <div class="section-head"><h2 id="overview-heading">待追蹤文件</h2></div>
+      <div class="section-head"><h3>待追蹤文件</h3></div>
       <div id="alerts" class="cards"></div>
     </section>
 
@@ -206,290 +297,681 @@
       <div id="documents" class="cards"></div>
     </section>
   </main>
+  <dialog id="qr-dialog" aria-labelledby="qr-title">
+    <div class="dialog-heading">
+      <h2 id="qr-title">QR Code</h2>
+      <button id="qr-close" class="close" type="button" aria-label="關閉">×</button>
+    </div>
+    <div class="qr-tabs" role="group" aria-label="QR Code 用途">
+      <button id="qr-board" type="button" class="button" aria-pressed="true">看板本身</button>
+      <button id="qr-input" type="button" class="button" aria-pressed="false">回報數字</button>
+    </div>
+    <div id="qr-image" class="qr-image"></div>
+    <a id="qr-url" class="qr-url"></a>
+    <p id="qr-hint" class="qr-hint"></p>
+  </dialog>
   <script>
-    const BOARD = 'product-safety-572u';
-    const KIND = 'safety_document';
-    const ACTIVE = '有效';
-    const DELETED = '已刪除';
-    const STORAGE_KEY = 'board:' + BOARD;
-    const DAY = 86400000;
-    const TYPES = ['SGS', 'REACH', 'MSDS'];
-    const taipeiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', dateStyle: 'short' });
-    const $ = id => document.getElementById(id);
-    const form = $('document-form');
-    const fields = form.elements;
-    let config = null;
-    let rows = [];
-    let loaded = false;
-    let refreshing = false;
-    let saving = false;
-    let editing = null;
+    const pages = ['board', 'input', 'overview', 'manage'];
+    const links = document.querySelectorAll('[data-page]');
+    const byId = id => document.getElementById(id);
 
-    function dateNumber(value) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
-      const date = new Date(value + 'T00:00:00Z');
-      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-        ? date.getTime() / DAY : NaN;
+    function pageUrl(page) {
+      const url = new URL(location.href);
+      url.searchParams.set('view', page);
+      url.hash = '';
+      return url.href;
     }
 
-    function todayNumber() {
-      const parts = Object.fromEntries(taipeiDate.formatToParts(new Date()).map(({type, value}) => [type, value]));
-      return dateNumber(parts.year + '-' + parts.month.padStart(2, '0') + '-' + parts.day.padStart(2, '0'));
-    }
-
-    function expiryLabel(days) {
-      if (days < 0) return ['overdue', '已逾期 ' + -days + ' 天'];
-      if (days === 0) return ['due', '今天到期'];
-      if (days <= 14) return ['due', '剩 ' + days + ' 天'];
-      return ['current', '剩 ' + days + ' 天'];
-    }
-
-    function readLocal() {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    }
-
-    async function cloudRequest(method, query, body) {
-      const root = config.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/records';
-      const headers = { apikey: config.supabaseKey, 'Content-Type': 'application/json' };
-      const options = { method, headers, cache: 'no-store' };
-      if (body) options.body = JSON.stringify(body);
-      if (method === 'POST') headers.Prefer = 'return=representation';
-      const response = await fetch(root + (query ? '?' + query : ''), options);
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      if (method !== 'PATCH') return response.json();
-    }
-
-    function showFeedback(id, message, error = false) {
-      $(id).textContent = message;
-      $(id).dataset.error = String(error);
-    }
-
-    function element(tag, className, content) {
-      const node = document.createElement(tag);
-      node.className = className;
-      if (content !== undefined) node.textContent = content;
-      return node;
-    }
-
-    function rowButton(label, className, action) {
-      const button = element('button', className, label);
-      button.type = 'button';
-      button.disabled = saving;
-      button.addEventListener('click', action);
-      return button;
-    }
-
-    function card({ row, days }, manage) {
-      const data = row.data;
-      const [statusClass, label] = expiryLabel(days);
-      const article = element('article', 'card');
-      const info = element('div', '');
-      info.append(element('h3', '', data.type + ' · ' + data.product),
-        element('p', '', '文件編號 ' + data.documentNumber));
-      const date = element('div', 'date');
-      date.append(element('span', 'tag ' + statusClass, label),
-        element('p', '', '到期日 ' + data.expiresOn));
-      article.append(info, date);
-      if (manage) {
-        const actions = element('div', 'card-actions');
-        actions.append(rowButton('編輯', 'button', () => openForm(row)),
-          rowButton('刪除', 'button danger', () => archive(row)));
-        article.append(actions);
-      }
-      return article;
-    }
-
-    function render() {
-      $('add').disabled = !loaded || saving;
-      $('save').disabled = saving;
-      $('cancel').disabled = saving;
-      if (!loaded) return;
-      const today = todayNumber();
-      const active = rows.filter(row => row.status !== DELETED && row.data)
-        .map(row => ({ row, days: dateNumber(row.data.expiresOn) - today }))
-        .filter(item => Number.isFinite(item.days))
-        .sort((a, b) => a.days - b.days);
-      const alerts = active.filter(item => item.days <= 14);
-      const filtered = active.filter(({row}) => !$('filter').value || row.data.type === $('filter').value);
-
-      $('overdue-count').textContent = active.filter(item => item.days < 0).length;
-      $('due-count').textContent = active.filter(item => item.days >= 0 && item.days <= 14).length;
-      $('current-count').textContent = active.length - alerts.length;
-      $('alerts').replaceChildren(...(alerts.length ? alerts.map(item => card(item, false))
-        : [element('p', 'empty', '目前沒有逾期或 14 天內到期的文件。')]));
-      $('documents').replaceChildren(...(filtered.length ? filtered.map(item => card(item, true))
-        : [element('p', 'empty', '目前沒有符合條件的文件。')]));
-    }
-
-    async function refresh() {
-      if (refreshing || saving) return;
-      refreshing = true;
-      try {
-        const query = 'select=*&board=eq.' + BOARD + '&kind=eq.' + KIND + '&order=created_at.desc&limit=200';
-        const result = config ? await cloudRequest('GET', query) : readLocal();
-        if (!Array.isArray(result)) throw new Error('Invalid records response');
-        if (!saving) {
-          const changed = !loaded || JSON.stringify(rows) !== JSON.stringify(result);
-          rows = result;
-          loaded = true;
-          if (changed) render();
-          showFeedback('load-feedback', '');
-          $('retry').hidden = true;
-        }
-      } catch {
-        showFeedback('load-feedback', '讀取文件失敗，請稍後再試。', true);
-        $('retry').hidden = false;
-      } finally {
-        refreshing = false;
-      }
-    }
-
-    function openForm(row = null) {
-      editing = row;
-      form.reset();
-      $('form-heading').textContent = row ? '編輯文件' : '新增文件';
-      $('reporter-field').hidden = Boolean(row);
-      fields.reporter.required = !row;
-      if (row) {
-        for (const key of ['type', 'product', 'documentNumber', 'expiresOn']) fields[key].value = row.data[key];
-      }
-      showFeedback('save-feedback', '');
-      form.hidden = false;
-      fields.type.focus();
-    }
-
-    function closeForm() {
-      editing = null;
-      form.hidden = true;
-    }
-
-    async function store(row, data, status, reporter) {
-      const updated_at = new Date().toISOString();
-      if (config) {
-        if (row) {
-          const query = new URLSearchParams({ id: 'eq.' + row.id, board: 'eq.' + BOARD });
-          await cloudRequest('PATCH', query, { data, status, updated_at });
-          return { ...row, data, status, updated_at };
-        }
-        const result = await cloudRequest('POST', '', { board: BOARD, kind: KIND, data, status, reporter });
-        if (!result?.[0]) throw new Error('Missing created record');
-        return result[0];
-      }
-
-      const current = readLocal();
-      const index = row ? current.findIndex(item => item.id === row.id && item.board === BOARD) : -1;
-      if (row && index < 0) throw new Error('Missing record');
-      const saved = row
-        ? { ...current[index], data, status, updated_at }
-        : { id: globalThis.crypto.randomUUID(), board: BOARD, kind: KIND,
-          data, status, reporter, created_at: updated_at, updated_at };
-      if (row) current[index] = saved;
-      else current.unshift(saved);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-      return saved;
-    }
-
-    async function save(row, data, status, reporter) {
-      if (saving || refreshing) {
-        showFeedback('save-feedback', '正在同步文件，請稍後再試。');
-        return;
-      }
-      saving = true;
-      render();
-      try {
-        const saved = await store(row, data, status, reporter);
-        rows = row ? rows.map(item => item.id === row.id ? saved : item) : [saved, ...rows].slice(0, 200);
-        if (status !== DELETED || editing?.id === row.id) closeForm();
-        showFeedback('save-feedback', status === DELETED ? '文件已標記為已刪除。' : '文件已儲存。');
-      } catch {
-        showFeedback('save-feedback', '儲存失敗。請先重新整理文件清單，再確認是否需要重試。', true);
-      } finally {
-        saving = false;
-        render();
-        await refresh();
-      }
-    }
-
-    function archive(row) {
-      if (confirm('要將文件 ' + row.data.documentNumber + ' 標記為已刪除嗎？')) {
-        void save(row, row.data, DELETED, row.reporter);
-      }
-    }
-
-    function showView() {
+    function showPage() {
       const view = new URLSearchParams(location.search).get('view');
-      const manage = view === 'manage' || view === 'input';
-      $('overview').hidden = manage;
-      $('manage').hidden = !manage;
-      for (const page of ['overview', 'manage']) {
-        const link = $(page + '-link');
-        const destination = new URL(location.href);
-        destination.searchParams.set('view', page);
-        link.href = destination.href;
-        if ((page === 'manage') === manage) link.setAttribute('aria-current', 'page');
+      const page = pages.includes(view) ? view : 'board';
+      const operations = page === 'board' || page === 'input';
+      byId('operations').hidden = !operations;
+      byId('board-view').hidden = page !== 'board';
+      byId('input-view').hidden = page !== 'input';
+      byId('overview').hidden = page !== 'overview';
+      byId('manage').hidden = page !== 'manage';
+      for (const link of links) {
+        link.href = pageUrl(link.dataset.page);
+        const active = link.id === 'operations-link' ? operations : link.dataset.page === page;
+        if (active) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       }
+      window.dispatchEvent(new Event('pagechange'));
     }
 
-    async function initialize() {
-      const settings = await openingConfig;
-      if (!settings.missing) {
-        try {
-          const parsed = JSON.parse(settings.text);
-          if (new URL(parsed.supabaseUrl).protocol !== 'https:' || !parsed.supabaseKey?.startsWith('sb_publishable_')) {
-            throw new Error('Invalid configuration');
-          }
-          config = parsed;
-        } catch {
-          $('storage-mode').textContent = '雲端資料庫無法連線';
-          showFeedback('load-feedback', '無法讀取雲端設定，請重新載入頁面。', true);
-          return;
-        }
-      }
-      $('storage-mode').textContent = config ? '已接雲端資料庫' : '本機儲存';
-      await refresh();
-      setInterval(() => {
-        if (document.hidden) return;
-        if (config) void refresh();
-        if (todayNumber() !== lastDay) {
-          lastDay = todayNumber();
-          render();
-        }
-      }, 10000);
-    }
-
-    let lastDay = todayNumber();
-    $('version').textContent = '第 ' + APP_VERSION + ' 版';
-    $('add').addEventListener('click', () => openForm());
-    $('cancel').addEventListener('click', closeForm);
-    $('filter').addEventListener('change', render);
-    $('retry').addEventListener('click', refresh);
-    form.addEventListener('submit', event => {
-      event.preventDefault();
-      const data = Object.fromEntries(['type', 'product', 'documentNumber', 'expiresOn']
-        .map(key => [key, fields[key].value.trim()]));
-      const reporter = editing ? editing.reporter : fields.reporter.value.trim();
-      if (!data.product || !data.documentNumber || !reporter || !TYPES.includes(data.type) ||
-          !Number.isFinite(dateNumber(data.expiresOn))) {
-        showFeedback('save-feedback', '請填寫每個欄位並確認到期日。', true);
-        return;
-      }
-      void save(editing, data, ACTIVE, reporter);
-    });
-    for (const page of ['overview', 'manage']) {
-      $(page + '-link').addEventListener('click', event => {
+    for (const link of links) {
+      link.addEventListener('click', event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
-        history.pushState(null, '', event.currentTarget.href);
-        showView();
+        if (location.href !== link.href) {
+          try { history.pushState(null, '', link.href); }
+          catch { location.href = link.href; return; }
+        }
+        showPage();
       });
     }
-    window.addEventListener('popstate', showView);
-    window.addEventListener('storage', event => {
-      if (!config && loaded && event.key === STORAGE_KEY) void refresh();
+    window.addEventListener('popstate', showPage);
+    showPage();
+
+    const appStorage = openingConfig.then(settings => {
+      if (settings.missing) return { config: null, unavailable: false };
+      try {
+        const config = JSON.parse(settings.text);
+        if (new URL(config.supabaseUrl).protocol === 'https:' && config.supabaseKey?.startsWith('sb_publishable_')) {
+          return { config, unavailable: false };
+        }
+      } catch {
+        // The status message also covers malformed configuration.
+      }
+      return { config: null, unavailable: true };
     });
-    showView();
-    void initialize();
+
+    appStorage.then(({config, unavailable}) => {
+      byId('storage-mode').textContent = unavailable ? '雲端資料庫無法連線' : config ? '已接雲端資料庫' : '本機儲存';
+      byId('configuration-feedback').hidden = !unavailable;
+    });
+    byId('version').textContent = '第 ' + APP_VERSION + ' 版';
+  </script>
+  <script>
+    (() => {
+      const BOARD = 'product-safety-572u';
+      const KIND = 'safety_document';
+      const ACTIVE = '有效';
+      const DELETED = '已刪除';
+      const STORAGE_KEY = 'board:' + BOARD;
+      const DAY = 86400000;
+      const TYPES = ['SGS', 'REACH', 'MSDS'];
+      const taipeiDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', dateStyle: 'short' });
+      const $ = id => document.getElementById(id);
+      const form = $('document-form');
+      const fields = form.elements;
+      let config = null;
+      let rows = [];
+      let loaded = false;
+      let refreshing = false;
+      let saving = false;
+      let editing = null;
+
+      function dateNumber(value) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+        const date = new Date(value + 'T00:00:00Z');
+        return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+          ? date.getTime() / DAY : NaN;
+      }
+
+      function todayNumber() {
+        const parts = Object.fromEntries(taipeiDate.formatToParts(new Date()).map(({type, value}) => [type, value]));
+        return dateNumber(parts.year + '-' + parts.month.padStart(2, '0') + '-' + parts.day.padStart(2, '0'));
+      }
+
+      function expiryLabel(days) {
+        if (days < 0) return ['overdue', '已逾期 ' + -days + ' 天'];
+        if (days === 0) return ['due', '今天到期'];
+        if (days <= 14) return ['due', '剩 ' + days + ' 天'];
+        return ['current', '剩 ' + days + ' 天'];
+      }
+
+      function readLocal() {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+      }
+
+      async function cloudRequest(method, query, body) {
+        const root = config.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/records';
+        const headers = { apikey: config.supabaseKey, 'Content-Type': 'application/json' };
+        const options = { method, headers, cache: 'no-store' };
+        if (body) options.body = JSON.stringify(body);
+        if (method === 'POST') headers.Prefer = 'return=representation';
+        const response = await fetch(root + (query ? '?' + query : ''), options);
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        if (method !== 'PATCH') return response.json();
+      }
+
+      function showFeedback(id, message, error = false) {
+        $(id).textContent = message;
+        $(id).dataset.error = String(error);
+      }
+
+      function element(tag, className, content) {
+        const node = document.createElement(tag);
+        node.className = className;
+        if (content !== undefined) node.textContent = content;
+        return node;
+      }
+
+      function rowButton(label, className, action) {
+        const button = element('button', className, label);
+        button.type = 'button';
+        button.disabled = saving;
+        button.addEventListener('click', action);
+        return button;
+      }
+
+      function card({ row, days }, manage) {
+        const data = row.data;
+        const [statusClass, label] = expiryLabel(days);
+        const article = element('article', 'card');
+        const info = element('div', '');
+        info.append(element('h3', '', data.type + ' · ' + data.product),
+          element('p', '', '文件編號 ' + data.documentNumber));
+        const date = element('div', 'date');
+        date.append(element('span', 'tag ' + statusClass, label),
+          element('p', '', '到期日 ' + data.expiresOn));
+        article.append(info, date);
+        if (manage) {
+          const actions = element('div', 'card-actions');
+          actions.append(rowButton('編輯', 'button', () => openForm(row)),
+            rowButton('刪除', 'button danger', () => archive(row)));
+          article.append(actions);
+        }
+        return article;
+      }
+
+      function render() {
+        $('add').disabled = !loaded || saving;
+        $('save').disabled = saving;
+        $('cancel').disabled = saving;
+        if (!loaded) return;
+        const today = todayNumber();
+        const active = rows.filter(row => row.status !== DELETED && row.data)
+          .map(row => ({ row, days: dateNumber(row.data.expiresOn) - today }))
+          .filter(item => Number.isFinite(item.days))
+          .sort((a, b) => a.days - b.days);
+        const alerts = active.filter(item => item.days <= 14);
+        const filtered = active.filter(({row}) => !$('filter').value || row.data.type === $('filter').value);
+
+        $('overdue-count').textContent = active.filter(item => item.days < 0).length;
+        $('due-count').textContent = active.filter(item => item.days >= 0 && item.days <= 14).length;
+        $('current-count').textContent = active.length - alerts.length;
+        $('alerts').replaceChildren(...(alerts.length ? alerts.map(item => card(item, false))
+          : [element('p', 'empty', '目前沒有逾期或 14 天內到期的文件。')]));
+        $('documents').replaceChildren(...(filtered.length ? filtered.map(item => card(item, true))
+          : [element('p', 'empty', '目前沒有符合條件的文件。')]));
+      }
+
+      async function refresh() {
+        if (refreshing || saving) return;
+        refreshing = true;
+        try {
+          const query = 'select=*&board=eq.' + BOARD + '&kind=eq.' + KIND + '&order=created_at.desc&limit=200';
+          const result = config ? await cloudRequest('GET', query) : readLocal();
+          if (!Array.isArray(result)) throw new Error('Invalid records response');
+          if (!saving) {
+            const changed = !loaded || JSON.stringify(rows) !== JSON.stringify(result);
+            rows = result;
+            loaded = true;
+            if (changed) render();
+            showFeedback('load-feedback', '');
+            updateLoadFeedback();
+          }
+        } catch {
+          showFeedback('load-feedback', '讀取文件失敗，請稍後再試。', true);
+          updateLoadFeedback();
+        } finally {
+          refreshing = false;
+        }
+      }
+
+      function openForm(row = null) {
+        editing = row;
+        form.reset();
+        $('form-heading').textContent = row ? '編輯文件' : '新增文件';
+        $('reporter-field').hidden = Boolean(row);
+        fields.reporter.required = !row;
+        if (row) {
+          for (const key of ['type', 'product', 'documentNumber', 'expiresOn']) fields[key].value = row.data[key];
+        }
+        showFeedback('save-feedback', '');
+        form.hidden = false;
+        fields.type.focus();
+      }
+
+      function closeForm() {
+        editing = null;
+        form.hidden = true;
+      }
+
+      async function store(row, data, status, reporter) {
+        const updated_at = new Date().toISOString();
+        if (config) {
+          if (row) {
+            const query = new URLSearchParams({ id: 'eq.' + row.id, board: 'eq.' + BOARD });
+            await cloudRequest('PATCH', query, { data, status, updated_at });
+            return { ...row, data, status, updated_at };
+          }
+          const result = await cloudRequest('POST', '', { board: BOARD, kind: KIND, data, status, reporter });
+          if (!result?.[0]) throw new Error('Missing created record');
+          return result[0];
+        }
+
+        const current = readLocal();
+        const index = row ? current.findIndex(item => item.id === row.id && item.board === BOARD) : -1;
+        if (row && index < 0) throw new Error('Missing record');
+        const saved = row
+          ? { ...current[index], data, status, updated_at }
+          : { id: globalThis.crypto.randomUUID(), board: BOARD, kind: KIND,
+            data, status, reporter, created_at: updated_at, updated_at };
+        if (row) current[index] = saved;
+        else current.unshift(saved);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+        return saved;
+      }
+
+      async function save(row, data, status, reporter) {
+        if (saving || refreshing) {
+          showFeedback('save-feedback', '正在同步文件，請稍後再試。');
+          return;
+        }
+        saving = true;
+        render();
+        try {
+          const saved = await store(row, data, status, reporter);
+          rows = row ? rows.map(item => item.id === row.id ? saved : item) : [saved, ...rows].slice(0, 200);
+          if (status !== DELETED || editing?.id === row.id) closeForm();
+          showFeedback('save-feedback', status === DELETED ? '文件已標記為已刪除。' : '文件已儲存。');
+        } catch {
+          showFeedback('save-feedback', '儲存失敗。請先重新整理文件清單，再確認是否需要重試。', true);
+        } finally {
+          saving = false;
+          render();
+          await refresh();
+        }
+      }
+
+      function archive(row) {
+        if (confirm('要將文件 ' + row.data.documentNumber + ' 標記為已刪除嗎？')) {
+          void save(row, row.data, DELETED, row.reporter);
+        }
+      }
+
+      async function initialize() {
+        const storage = await appStorage;
+        if (storage.unavailable) return;
+        config = storage.config;
+        await refresh();
+        setInterval(() => {
+          if (document.hidden) return;
+          if (config) void refresh();
+          if (todayNumber() !== lastDay) {
+            lastDay = todayNumber();
+            render();
+          }
+        }, 10000);
+      }
+
+      let lastDay = todayNumber();
+      $('add').addEventListener('click', () => openForm());
+      $('cancel').addEventListener('click', closeForm);
+      $('filter').addEventListener('change', render);
+      $('retry').addEventListener('click', refresh);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const data = Object.fromEntries(['type', 'product', 'documentNumber', 'expiresOn']
+          .map(key => [key, fields[key].value.trim()]));
+        const reporter = editing ? editing.reporter : fields.reporter.value.trim();
+        if (!data.product || !data.documentNumber || !reporter || !TYPES.includes(data.type) ||
+            !Number.isFinite(dateNumber(data.expiresOn))) {
+          showFeedback('save-feedback', '請填寫每個欄位並確認到期日。', true);
+          return;
+        }
+        void save(editing, data, ACTIVE, reporter);
+      });
+      window.addEventListener('storage', event => {
+        if (!config && loaded && event.key === STORAGE_KEY) void refresh();
+      });
+      function updateLoadFeedback() {
+        $('load-feedback').hidden = !$('operations').hidden || !$('load-feedback').textContent;
+        $('retry').hidden = $('load-feedback').hidden;
+      }
+      window.addEventListener('pagechange', updateLoadFeedback);
+      void initialize();
+    })();
+  </script>
+  <script>
+    (() => {
+      const BOARD = 'olive-trading-co-ltd-fa6a';
+      const METRICS = [
+        { id: 'm1', name: '庫存天數', unit: '天', target: 120, red: 130, higherIsBetter: false },
+        { id: 'm2', name: '這週有幾筆重點報價還沒回', unit: '次', target: 0, red: 2, higherIsBetter: false },
+        { id: 'm3', name: '出貨量', unit: '元', target: 20000000, red: 16000000, higherIsBetter: true }
+      ];
+      const QR_HINTS = {
+        local: '這是本機檔案的網址，無法用手機開啟。',
+        web: '回報會存在填寫人的裝置上。',
+        cloud: '回報會存進雲端資料庫，看板每 10 秒同步。',
+        unavailable: '雲端設定無法讀取，請重新載入頁面。'
+      };
+
+      const number = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 1 });
+      const clock = new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      const updatedAt = new Intl.DateTimeFormat('zh-TW', {
+        month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+      });
+      const storageKey = 'board:' + BOARD;
+      const qrSupported = hosted || location.protocol === 'file:';
+      const $ = id => document.getElementById(id);
+      let mode = 'local';
+      let config = null;
+      let memoryRows = [];
+      let memoryOnly = false;
+      let rows = [];
+      let qrView = 'board';
+      let refreshId = 0;
+
+      function dateKey(date) {
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        return date.getFullYear() + '-' + month + '-' + day;
+      }
+
+      function recentDays(today = new Date()) {
+        return Array.from({ length: 14 }, (_, index) => {
+          const day = new Date(today);
+          day.setDate(day.getDate() - 13 + index);
+          return dateKey(day);
+        });
+      }
+
+      function demoValue(metric, day, sequence) {
+        const epochDay = Date.parse(day + 'T00:00:00Z') / 86400000;
+        const delta = Math.abs(metric.target - metric.red) * (0.35 + 0.45 * Math.sin(epochDay * 1.7 + sequence * 2.1));
+        const value = metric.target + (metric.higherIsBetter ? -delta : delta);
+        return Math.round(value * 10) / 10;
+      }
+
+      function lampFor(metric, value) {
+        if (metric.higherIsBetter ? value < metric.red : value > metric.red) return 'red';
+        if (metric.higherIsBetter ? value >= metric.target : value <= metric.target) return 'green';
+        return 'amber';
+      }
+
+      function getLocalRows() {
+        if (memoryOnly) return memoryRows;
+        try {
+          const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          memoryRows = Array.isArray(saved) ? saved : [];
+        } catch {
+          memoryOnly = true;
+        }
+        return memoryRows;
+      }
+
+      function saveLocalRow(row) {
+        const newRows = [...getLocalRows(), { ...row, created_at: new Date().toISOString() }];
+        memoryRows = newRows;
+        if (memoryOnly) return;
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(newRows));
+        } catch {
+          memoryOnly = true;
+        }
+      }
+
+      async function cloudRequest(method, operation) {
+        const root = config.supabaseUrl.replace(/\/+$/, '') + '/rest/v1/';
+        const headers = { apikey: config.supabaseKey, 'Content-Type': 'application/json' };
+        const options = { method, headers };
+        if (method === 'POST') {
+          headers.Prefer = 'return=minimal';
+          options.body = JSON.stringify(operation);
+        } else {
+          options.cache = 'no-store';
+        }
+        const resource = method === 'GET' ? 'readings?' + operation : 'readings';
+        const response = await fetch(root + resource, options);
+        if (!response.ok) throw new Error('Supabase HTTP ' + response.status);
+        if (method === 'GET') return await response.json();
+      }
+
+      async function refresh() {
+        const requestId = ++refreshId;
+        const days = recentDays();
+        try {
+          const query = new URLSearchParams({
+            select: 'metric,value,reporter,day,created_at',
+            board: 'eq.' + BOARD,
+            day: 'gte.' + days[0],
+            order: 'created_at'
+          });
+          const latest = mode === 'cloud' ? await cloudRequest('GET', query) : getLocalRows();
+          if (requestId !== refreshId) return;
+          rows = latest;
+          const now = new Date();
+          $('updated').textContent = updatedAt.format(now);
+          $('updated').dateTime = now.toISOString();
+          $('read-error').hidden = true;
+        } catch {
+          if (requestId !== refreshId) return;
+          $('read-error').textContent = '讀取失敗，10 秒後會再試。';
+          $('read-error').hidden = false;
+        }
+        updateFormNote();
+        if (!$('operations').hidden && !$('board-view').hidden) renderBoard();
+      }
+
+      function addText(parent, tag, className, text) {
+        const element = document.createElement(tag);
+        if (className) element.className = className;
+        element.textContent = text;
+        parent.append(element);
+        return element;
+      }
+
+      function renderBoard() {
+        const days = recentDays();
+        const latest = new Map();
+        for (const row of rows) {
+          const key = row.metric + ':' + row.day;
+          const previous = latest.get(key);
+          if (!previous || new Date(row.created_at) >= new Date(previous.created_at)) latest.set(key, row);
+        }
+        const cards = document.createDocumentFragment();
+        const charts = [];
+        let redCount = 0;
+        METRICS.forEach((metric, index) => {
+          const values = days.map(day => {
+            const row = latest.get(metric.id + ':' + day);
+            return row ? Number(row.value) : demoValue(metric, day, index + 1);
+          });
+          const value = values.at(-1);
+          const lamp = lampFor(metric, value);
+          if (lamp === 'red') redCount += 1;
+
+          const card = document.createElement('article');
+          card.className = 'metric-card';
+          card.dataset.metric = metric.id;
+          const heading = addText(card, 'div', 'card-heading', '');
+          addText(heading, 'h3', '', metric.name);
+          addText(heading, 'span', 'lamp ' + lamp, { red: '紅燈', amber: '黃燈', green: '綠燈' }[lamp]);
+          const reading = addText(card, 'p', 'reading', '');
+          addText(reading, 'span', 'value', number.format(value));
+          addText(reading, 'span', 'unit', metric.unit);
+
+          const row = latest.get(metric.id + ':' + days.at(-1));
+          const report = row ? row.reporter + ' · ' + clock.format(new Date(row.created_at)) + ' 回報' : '今天還沒有人回報（顯示範例數字）';
+          addText(card, 'p', 'reporter', report);
+          const thresholds = addText(card, 'p', 'thresholds', '');
+          addText(thresholds, 'span', '', '目標 ' + number.format(metric.target) + ' ' + metric.unit);
+          const comparison = metric.higherIsBetter ? '低於 ' : '高於 ';
+          addText(thresholds, 'span', '', '紅燈 ' + comparison + number.format(metric.red) + ' ' + metric.unit);
+          const difference = Math.round((value - values.at(-2)) * 10) / 10;
+          addText(card, 'p', 'yesterday', '比昨天 ' + (difference > 0 ? '+' : '') + number.format(difference) + ' ' + metric.unit);
+
+          const trend = addText(card, 'div', 'trend', '');
+          const legend = addText(trend, 'div', 'legend', '');
+          addText(legend, 'span', 'actual', '最近 14 天');
+          addText(legend, 'span', 'goal', '目標線');
+          addText(legend, 'span', 'limit', '紅燈線');
+          const canvas = addText(trend, 'canvas', '', '');
+          canvas.setAttribute('role', 'img');
+          canvas.setAttribute('aria-label', metric.name + '最近 14 天數值依序為 ' + values.map(v => number.format(v)).join('、') + ' ' + metric.unit);
+          const dates = addText(trend, 'div', 'chart-dates', '');
+          addText(dates, 'span', '', days[0].slice(5).replace('-', '/'));
+          addText(dates, 'span', '', days.at(-1).slice(5).replace('-', '/'));
+          charts.push({ canvas, metric, values });
+          cards.append(card);
+        });
+        const summary = '今天有 ' + redCount + ' 個紅燈';
+        if ($('summary').textContent !== summary) $('summary').textContent = summary;
+        $('cards').replaceChildren(cards);
+        for (const { canvas, metric, values } of charts) drawTrend(canvas, metric, values);
+      }
+
+      function drawTrend(canvas, metric, values) {
+        const width = canvas.clientWidth || 300;
+        const height = canvas.clientHeight || 82;
+        const ratio = window.devicePixelRatio || 1;
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        context.scale(canvas.width / width, canvas.height / height);
+        const allValues = [...values, metric.target, metric.red];
+        const min = Math.min(...allValues);
+        const max = Math.max(...allValues);
+        const x = index => 6 + index / (values.length - 1) * (width - 12);
+        const y = value => 8 + (max - value) / (max - min) * (height - 16);
+        context.lineWidth = 1.25;
+        context.setLineDash([4, 4]);
+        for (const [value, color] of [[metric.target, '#287a60'], [metric.red, '#b24348']]) {
+          context.beginPath();
+          context.strokeStyle = color;
+          context.moveTo(x(0), y(value));
+          context.lineTo(x(values.length - 1), y(value));
+          context.stroke();
+        }
+        context.setLineDash([]);
+        context.strokeStyle = '#195e93';
+        context.lineWidth = 2.5;
+        context.lineJoin = 'round';
+        context.beginPath();
+        values.forEach((value, index) => {
+          if (index === 0) context.moveTo(x(index), y(value));
+          else context.lineTo(x(index), y(value));
+        });
+        context.stroke();
+        context.fillStyle = '#195e93';
+        context.beginPath();
+        context.arc(x(values.length - 1), y(values.at(-1)), 3.5, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      function renderQr() {
+        $('qr-board').setAttribute('aria-pressed', String(qrView === 'board'));
+        $('qr-input').setAttribute('aria-pressed', String(qrView === 'input'));
+        $('qr-image').replaceChildren();
+        $('qr-url').hidden = !qrSupported;
+        if (!qrSupported) {
+          $('qr-hint').textContent = '請用電腦的瀏覽器打開 index.html 再按 QR';
+          return;
+        }
+        const url = pageUrl(qrView);
+        $('qr-url').href = url;
+        $('qr-url').textContent = url;
+        $('qr-hint').textContent = QR_HINTS[mode];
+        try {
+          const code = qrcode(0, 'M');
+          code.addData(url);
+          code.make();
+          const image = document.createElement('img');
+          image.alt = qrView === 'board' ? '看板本身 QR Code' : '回報數字 QR Code';
+          image.src = code.createDataURL(5, 20);
+          $('qr-image').append(image);
+        } catch {
+          addText($('qr-image'), 'p', 'notice', 'QR Code 無法產生，請確認網路連線後再按一次 QR。');
+        }
+      }
+
+      function updateFormNote() {
+        if (mode === 'cloud') $('form-note').textContent = '數字會存進雲端資料庫。';
+        else if (memoryOnly) $('form-note').textContent = '數字只存在這個分頁，關閉後就會清除。';
+        else $('form-note').textContent = '數字只會存在這台裝置的瀏覽器。';
+      }
+
+      async function submitReport(event) {
+        event.preventDefault();
+        if ($('submit').disabled) return;
+        const field = $('reporter');
+        const reporter = field.value.trim();
+        const value = $('value').valueAsNumber;
+        const metric = $('metric').value;
+        if (!reporter) {
+          field.setCustomValidity('請輸入回報人代號。');
+          field.reportValidity();
+          return;
+        }
+        if (!Number.isFinite(value) || value < 0 || !METRICS.some(item => item.id === metric)) return;
+        $('submit').disabled = true;
+        $('form-feedback').textContent = '';
+        const row = { board: BOARD, metric, value, reporter, day: dateKey(new Date()) };
+        try {
+          if (mode === 'cloud') await cloudRequest('POST', row);
+          else saveLocalRow(row);
+          $('value').value = '';
+          $('form-feedback').dataset.error = 'false';
+          $('form-feedback').textContent = mode === 'cloud'
+            ? '已存入雲端資料庫。'
+            : memoryOnly ? '已存在這個分頁（關閉後會清除）。' : '已存在這支手機（還沒接雲端）';
+          await refresh();
+        } catch {
+          $('form-feedback').dataset.error = 'true';
+          $('form-feedback').textContent = '送出失敗，請稍後再試。';
+        } finally {
+          $('submit').disabled = false;
+        }
+      }
+
+      async function start() {
+        $('submit').disabled = true;
+        for (const metric of METRICS) {
+          const option = addText($('metric'), 'option', '', metric.name + '（' + metric.unit + '）');
+          option.value = metric.id;
+        }
+        const updateValueLabel = () => {
+          const metric = METRICS.find(item => item.id === $('metric').value);
+          $('value-label').textContent = '今天的數值（' + metric.unit + '）';
+        };
+        $('metric').addEventListener('change', updateValueLabel);
+        updateValueLabel();
+        const storage = await appStorage;
+        if (storage.unavailable) {
+          mode = 'unavailable';
+          $('form-note').textContent = '雲端設定讀取失敗，請重新載入頁面。';
+        } else {
+          config = storage.config;
+          mode = config ? 'cloud' : hosted ? 'web' : 'local';
+          updateFormNote();
+          $('submit').disabled = false;
+          $('report-form').addEventListener('submit', submitReport);
+          setInterval(() => {
+            if (!document.hidden && !$('operations').hidden) void refresh();
+          }, 10000);
+          if (!$('operations').hidden) void refresh();
+        }
+        window.addEventListener('pagechange', () => {
+          if (!$('operations').hidden && !$('board-view').hidden) renderBoard();
+          if (!storage.unavailable && !$('operations').hidden) void refresh();
+        });
+        for (const view of ['board', 'input']) {
+          $('qr-' + view).addEventListener('click', () => {
+            qrView = view;
+            renderQr();
+          });
+        }
+        window.addEventListener('resize', () => {
+          if (!$('operations').hidden && !$('board-view').hidden) renderBoard();
+        });
+        $('qr-open').addEventListener('click', () => {
+          qrView = 'board';
+          renderQr();
+          $('qr-dialog').showModal();
+        });
+        $('qr-close').addEventListener('click', () => $('qr-dialog').close());
+        $('reporter').addEventListener('input', event => event.target.setCustomValidity(''));
+      }
+
+      start();
+    })();
   </script>
 </body>
 </html>
