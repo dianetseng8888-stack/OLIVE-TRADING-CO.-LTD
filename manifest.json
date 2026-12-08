@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "拓昶貿易股份有限公司經營看板",
+  "short_name": "拓昶經營看板",
+  "lang": "zh-Hant-TW",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#102744",
+  "background_color": "#f1f5f8",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
